@@ -1,0 +1,47 @@
+version: '3.8'
+
+services:
+  # Elasticsearch 单节点
+  elasticsearch:
+    image: elasticsearch:8.13.4
+    container_name: olap-elasticsearch
+    environment:
+      - discovery.type=single-node
+      - xpack.security.enabled=false
+      - "ES_JAVA_OPTS=-Xms512m -Xmx512m"
+    ports:
+      - "9200:9200"
+    volumes:
+      - es-data:/usr/share/elasticsearch/data
+    networks:
+      - olap-network
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:9200/_cluster/health || exit 1"]
+      interval: 10s
+      timeout: 10s
+      retries: 5
+
+  # Doris 开发版（包含 FE + BE，单机模式）
+  doris:
+    image: apache/doris:2.1.5-fe
+    container_name: olap-doris
+    hostname: doris-fe
+    environment:
+      - FE_SERVERS=fe1:127.0.0.1:9010
+    ports:
+      - "8030:8030"   # FE Web UI
+      - "9030:9030"   # MySQL Protocol
+    volumes:
+      - fe-meta:/opt/apache-doris/fe/doris-meta
+      - fe-log:/opt/apache-doris/fe/log
+    networks:
+      - olap-network
+
+volumes:
+  es-data:
+  fe-meta:
+  fe-log:
+
+networks:
+  olap-network:
+    driver: bridge

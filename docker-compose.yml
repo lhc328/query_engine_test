@@ -1,0 +1,74 @@
+version: '3.8'
+
+services:
+  # Elasticsearch 单节点
+  elasticsearch:
+    image: elasticsearch:8.13.4
+    container_name: olap-elasticsearch
+    environment:
+      - discovery.type=single-node
+      - xpack.security.enabled=false
+      - "ES_JAVA_OPTS=-Xms512m -Xmx512m"
+    ports:
+      - "9200:9200"
+      - "9300:9300"
+    volumes:
+      - es-data:/usr/share/elasticsearch/data
+    networks:
+      - olap-network
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:9200/_cluster/health || exit 1"]
+      interval: 10s
+      timeout: 10s
+      retries: 5
+
+  # Doris FE
+  doris-fe:
+    image: apache/doris:2.1.5-fe
+    container_name: olap-doris-fe
+    hostname: doris-fe
+    environment:
+      - FE_SERVERS=fe1:127.0.0.1:9010
+    ports:
+      - "8030:8030"
+      - "9020:9020"
+      - "9030:9030"
+      - "9010:9010"
+    volumes:
+      - fe-meta:/opt/apache-doris/fe/doris-meta
+      - fe-log:/opt/apache-doris/fe/log
+    networks:
+      - olap-network
+
+  # Doris BE
+  doris-be:
+    image: apache/doris:2.1.5-be
+    container_name: olap-doris-be
+    hostname: doris-be
+    environment:
+      - FE_SERVERS=fe1:doris-fe:9010
+      - BE_ADDR=doris-be:9050
+    depends_on:
+      - doris-fe
+    ports:
+      - "8040:8040"
+      - "9050:9050"
+      - "9060:9060"
+      - "8060:8060"
+    volumes:
+      - be-storage:/opt/apache-doris/be/storage
+      - be-log:/opt/apache-doris/be/log
+    networks:
+      - olap-network
+    privileged: true
+
+volumes:
+  es-data:
+  fe-meta:
+  fe-log:
+  be-storage:
+  be-log:
+
+networks:
+  olap-network:
+    driver: bridge
