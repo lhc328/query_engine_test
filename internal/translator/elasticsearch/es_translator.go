@@ -13,8 +13,12 @@ func NewTranslator() *Translator {
 }
 
 func (t *Translator) Translate(universal *driver.UniversalQueryRequest) (*driver.QueryRequest, error) {
-	if universal.Table == "" {
+	if universal.From.Table == "" {
 		return nil, fmt.Errorf("table/index is required")
+	}
+
+	if len(universal.Joins) > 0 {
+		return nil, fmt.Errorf("elasticsearch does not support join queries")
 	}
 
 	dsl, err := t.buildDSL(universal)
@@ -23,8 +27,8 @@ func (t *Translator) Translate(universal *driver.UniversalQueryRequest) (*driver
 	}
 
 	return &driver.QueryRequest{
-		Engine:  universal.Engine,
-		Index:   universal.Table,
+		Engine:  "elasticsearch",
+		Index:   universal.From.Table,
 		DSL:     dsl,
 		Timeout: universal.Timeout,
 	}, nil
@@ -33,12 +37,14 @@ func (t *Translator) Translate(universal *driver.UniversalQueryRequest) (*driver
 func (t *Translator) buildDSL(req *driver.UniversalQueryRequest) (map[string]interface{}, error) {
 	dsl := make(map[string]interface{})
 
-	// _source (Select)
 	if len(req.Select) > 0 {
-		dsl["_source"] = req.Select
+		fields := make([]string, 0, len(req.Select))
+		for _, item := range req.Select {
+			fields = append(fields, item.Field)
+		}
+		dsl["_source"] = fields
 	}
 
-	// query (Filters)
 	if len(req.Filters) > 0 {
 		boolQuery := make(map[string]interface{})
 		mustClauses := make([]map[string]interface{}, 0)
@@ -57,7 +63,6 @@ func (t *Translator) buildDSL(req *driver.UniversalQueryRequest) (map[string]int
 		}
 	}
 
-	// sort (OrderBy)
 	if len(req.OrderBy) > 0 {
 		sortArr := make([]map[string]interface{}, 0, len(req.OrderBy))
 		for _, order := range req.OrderBy {
@@ -74,14 +79,12 @@ func (t *Translator) buildDSL(req *driver.UniversalQueryRequest) (map[string]int
 		dsl["sort"] = sortArr
 	}
 
-	// size (Limit)
 	if req.Limit > 0 {
 		dsl["size"] = req.Limit
 	} else {
-		dsl["size"] = 10 // 默认返回10条
+		dsl["size"] = 10
 	}
 
-	// from (Offset)
 	if req.Offset > 0 {
 		dsl["from"] = req.Offset
 	}

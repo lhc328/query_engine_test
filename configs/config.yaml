@@ -18,3 +18,14 @@ engines:
     username: ""
     password: ""
     sniff: false
+
+# 表与引擎的映射配置 - 用于自动选择引擎
+metadata:
+  tables:
+    # Doris 中的表
+    user: "doris"
+    order: "doris"
+    order_item: "doris"
+    # Elasticsearch 中的索引
+    product: "elasticsearch"
+    access_log: "elasticsearch"

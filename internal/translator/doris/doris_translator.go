@@ -15,8 +15,8 @@ func NewTranslator() *Translator {
 }
 
 func (t *Translator) Translate(universal *driver.UniversalQueryRequest) (*driver.QueryRequest, error) {
-	if universal.Table == "" {
-		return nil, fmt.Errorf("table is required")
+	if universal.From.Table == "" {
+		return nil, fmt.Errorf("from table is required")
 	}
 
 	sql, err := t.buildSQL(universal)
@@ -25,7 +25,7 @@ func (t *Translator) Translate(universal *driver.UniversalQueryRequest) (*driver
 	}
 
 	return &driver.QueryRequest{
-		Engine:  universal.Engine,
+		Engine:  "doris",
 		SQL:     sql,
 		Timeout: universal.Timeout,
 	}, nil
@@ -39,17 +39,56 @@ func (t *Translator) buildSQL(req *driver.UniversalQueryRequest) (string, error)
 	if len(req.Select) == 0 {
 		sb.WriteString("*")
 	} else {
-		for i, col := range req.Select {
+		for i, item := range req.Select {
 			if i > 0 {
 				sb.WriteString(", ")
 			}
-			sb.WriteString(escapeIdentifier(col))
+			sb.WriteString(escapeFieldWithAlias(item.Field))
+			if item.Alias != "" {
+				sb.WriteString(" AS ")
+				sb.WriteString(escapeIdentifier(item.Alias))
+			}
 		}
 	}
 
 	// FROM 子句
 	sb.WriteString(" FROM ")
-	sb.WriteString(escapeIdentifier(req.Table))
+	sb.WriteString(escapeIdentifier(req.From.Table))
+	if req.From.Alias != "" {
+		sb.WriteString(" AS ")
+		sb.WriteString(escapeIdentifier(req.From.Alias))
+	}
+
+	// JOIN 子句
+	for _, join := range req.Joins {
+		switch join.Type {
+		case driver.JoinInner:
+			sb.WriteString(" INNER JOIN ")
+		case driver.JoinLeft:
+			sb.WriteString(" LEFT JOIN ")
+		case driver.JoinRight:
+			sb.WriteString(" RIGHT JOIN ")
+		default:
+			sb.WriteString(" INNER JOIN ")
+		}
+		sb.WriteString(escapeIdentifier(join.Table.Table))
+		if join.Table.Alias != "" {
+			sb.WriteString(" AS ")
+			sb.WriteString(escapeIdentifier(join.Table.Alias))
+		}
+		// ON 条件
+		if len(join.On) > 0 {
+			sb.WriteString(" ON ")
+			for i, on := range join.On {
+				if i > 0 {
+					sb.WriteString(" AND ")
+				}
+				sb.WriteString(escapeFieldWithAlias(on.Left))
+				sb.WriteString(" = ")
+				sb.WriteString(escapeFieldWithAlias(on.Right))
+			}
+		}
+	}
 
 	// WHERE 子句
 	if len(req.Filters) > 0 {
@@ -68,7 +107,7 @@ func (t *Translator) buildSQL(req *driver.UniversalQueryRequest) (string, error)
 			if i > 0 {
 				sb.WriteString(", ")
 			}
-			sb.WriteString(escapeIdentifier(order.Field))
+			sb.WriteString(escapeFieldWithAlias(order.Field))
 			if order.Desc {
 				sb.WriteString(" DESC")
 			} else {
@@ -105,7 +144,7 @@ func (t *Translator) buildWhere(filters []driver.Filter) (string, error) {
 }
 
 func (t *Translator) buildCondition(filter driver.Filter) (string, error) {
-	field := escapeIdentifier(filter.Field)
+	field := escapeFieldWithAlias(filter.Field)
 
 	switch filter.Operator {
 	case driver.OpEqual:
@@ -164,12 +203,18 @@ func (t *Translator) buildInClause(values []interface{}) string {
 }
 
 func escapeIdentifier(name string) string {
-	// 简单的反引号转义，实际使用中需要更完善的处理
 	return "`" + strings.ReplaceAll(name, "`", "``") + "`"
 }
 
+func escapeFieldWithAlias(field string) string {
+	parts := strings.SplitN(field, ".", 2)
+	if len(parts) == 2 {
+		return escapeIdentifier(parts[0]) + "." + escapeIdentifier(parts[1])
+	}
+	return escapeIdentifier(field)
+}
+
 func escapeString(s string) string {
-	// 简单的单引号转义
 	return strings.ReplaceAll(s, "'", "''")
 }
 

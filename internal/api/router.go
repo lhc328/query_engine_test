@@ -8,10 +8,9 @@ import (
 func SetupRouter() *gin.Engine {
 	r := gin.Default()
 
-	api := r.Group("/api/v1")
+	api := r.Group("/api")
 	{
-		api.POST("/query", QueryHandler)
-		api.POST("/universal-query", UniversalQueryHandler)
+		api.POST("/query", UniversalQueryHandlerV2)
 		api.GET("/health", HealthHandler)
 	}
 

@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"olap-gateway/internal/metadata"
 	"olap-gateway/pkg/driver"
 
 	"github.com/spf13/viper"
@@ -9,8 +10,9 @@ import (
 
 // Config 全局配置
 type Config struct {
-	Server  ServerConfig         `mapstructure:"server"`
-	Engines map[string]EngineCfg `mapstructure:"engines"`
+	Server   ServerConfig         `mapstructure:"server"`
+	Engines  map[string]EngineCfg `mapstructure:"engines"`
+	Metadata MetadataConfig       `mapstructure:"metadata"`
 }
 
 // ServerConfig 服务配置
@@ -30,6 +32,18 @@ type EngineCfg struct {
 	MaxOpenConns int      `mapstructure:"max_open_conns"`
 	MaxIdleConns int      `mapstructure:"max_idle_conns"`
 	Sniff        bool     `mapstructure:"sniff"`
+}
+
+// MetadataConfig 元数据配置 - 表与引擎的映射
+type MetadataConfig struct {
+	Tables map[string]string `mapstructure:"tables"`
+}
+
+// ToTableRegistryConfig 转换为注册表配置
+func (m *MetadataConfig) ToTableRegistryConfig() metadata.TableRegistryConfig {
+	return metadata.TableRegistryConfig{
+		Tables: m.Tables,
+	}
 }
 
 var globalConfig *Config
