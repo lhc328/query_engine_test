@@ -1,174 +1,54 @@
-# 通用查询 V2 方案 - 支持 Join 和引擎自动选择
+# 更新 README.md 文档计划
 
 ## Context
 
-基于已实现的 V1 版本，有两个新需求：
-1. 支持复杂的 Join 表查询场景
-2. 查询引擎由项目内部自动决策，无需调用方传递 engine 参数
+当前代码库已经发展到支持引擎自动选择和 Join 查询的版本，但 README.md 文档还是旧版本的内容，只介绍了最初的接口格式。需要更新文档以反映最新的功能和用法。
 
-## 设计概览
+## 当前代码库状态总结
 
-```
-┌─────────────────────────────────────────────────────────────┐
-│              Universal Query API V2                         │
-│         (POST /api/v2/universal-query)                      │
-│          (无需传递 engine 参数)                              │
-└────────────────────────┬────────────────────────────────────┘
-                         │
-                         ▼
-┌─────────────────────────────────────────────────────────────┐
-│                    Engine Selector                          │
-│              (根据表元数据决定使用哪个引擎)                   │
-│  - 有 Join -> 必须用 Doris                                   │
-│  - 单表 -> 查询表所在引擎                                     │
-└────────────────────────┬────────────────────────────────────┘
-                         │
-         ┌───────────────┴───────────────┐
-         │                               │
-         ▼                               ▼
-┌──────────────────┐        ┌───────────────────┐
-│  Doris Translator│        │  ES Translator    │
-│  (V2: 支持 JOIN) │        │  (V2: 单表查询)   │
-└────────┬─────────┘        └─────────┬─────────┘
-         │                            │
-         ▼                            ▼
-┌──────────────────┐        ┌───────────────────┐
-│  Doris Engine    │        │  ES Engine        │
-└──────────────────┘        └───────────────────┘
-```
+最新版本已经实现：
+- **通用查询接口** (`POST /api/query`)
+- **引擎自动选择** - 无需指定 engine，系统根据表映射自动选择
+- **Join 查询支持** - 支持多表 Join 查询（仅 Doris）
+- **表注册表** - 通过配置管理表与引擎的映射
+- **简化的 API 设计** - 移除了 V1/V2 区分，统一使用当前版本
 
-## 实现计划
+## 计划更新的内容
 
-### 1. 定义 V2 通用查询结构（支持 Join）
-**文件**: `pkg/driver/universal_v2.go`
+### 需要修改的文件
+- `README.md` - 项目主文档
 
-数据结构：
-- `UniversalQueryRequestV2`: 主请求（不含 engine）
-- `TableSource`: 表源（支持 alias）
-- `Join`: Join 定义（类型、表、连接条件）
-- `SelectItem`: 选择字段（支持别名）
-- `FilterV2`: 过滤条件（支持表别名前缀）
-- `OrderV2`: 排序（支持表别名前缀）
+### 更新要点
 
-### 2. 表元数据管理
-**文件**: `internal/metadata/registry.go`
+1. **项目概述更新**
+   - 更新项目描述，强调引擎自动选择和 Join 查询功能
 
-功能：
-- 注册表名 -> 引擎的映射
-- 从配置加载表映射
-- 运行时查询表所在引擎
+2. **API 接口文档重写**
+   - 删除旧的 `/api/v1/query` 接口文档
+   - 更新为新的 `/api/query` 接口文档
+   - 添加单表查询示例
+   - 添加 Join 查询示例
+   - 说明引擎自动选择的工作原理
 
-### 3. 引擎自动选择器
-**文件**: `internal/engine/selector.go`
+3. **配置文件说明更新**
+   - 添加 `metadata.tables` 配置说明
+   - 解释表与引擎的映射关系
 
-选择策略：
-- 查询涉及 Join -> 必须用 Doris（且所有表都在 Doris 中）
-- 单表查询 -> 使用该表所在的引擎
+4. **架构说明**
+   - 简要介绍查询流程：通用查询 → 引擎选择 → 翻译 → 执行
 
-### 4. 扩展翻译器接口
-**修改**: `pkg/driver/translator.go`
+## 具体修改内容
 
-添加方法：
-```go
-TranslateV2(universal *UniversalQueryRequestV2) (*QueryRequest, error)
-```
+**API 接口部分将更新为：**
+- `POST /api/query` - 新的通用查询接口（无需 engine 参数）
+- 包含完整的请求/响应示例
+- 说明所有字段和操作符
 
-### 5. Doris 翻译器 V2（支持 Join）
-**修改**: `internal/translator/doris/doris_translator.go`
+**配置部分将添加：**
+- 表映射配置的详细说明
+- 如何配置表与引擎的对应关系
 
-新增 `TranslateV2` 方法，支持构建带 JOIN 的 SQL。
-
-### 6. Elasticsearch 翻译器 V2
-**修改**: `internal/translator/elasticsearch/es_translator.go`
-
-新增 `TranslateV2` 方法（不支持 Join）。
-
-### 7. 配置扩展
-**修改**: `internal/config/config.go`
-
-添加 metadata 配置段：
-```go
-type Config struct {
-    // ... 现有
-    Metadata MetadataConfig `mapstructure:"metadata"`
-}
-
-type MetadataConfig struct {
-    Tables map[string]string `mapstructure:"tables"`
-}
-```
-
-**修改**: `configs/config.yaml`
-
-添加表映射配置。
-
-### 8. 服务初始化
-**修改**: `cmd/server/main.go`
-
-初始化：
-- TableRegistry
-- EngineSelector
-
-### 9. V2 API 处理器
-**文件**: `internal/api/universal_handler_v2.go`
-
-功能：
-- 接收 V2 请求（无 engine）
-- 选择引擎
-- 获取翻译器并翻译
-- 执行查询
-
-### 10. 注册 V2 路由
-**修改**: `internal/api/router.go`
-
-添加: `POST /api/v2/universal-query`
-
-## 文件清单
-
-| 文件路径 | 操作 | 说明 |
-|---------|------|------|
-| pkg/driver/universal_v2.go | 新增 | V2 查询结构 |
-| internal/metadata/registry.go | 新增 | 表元数据管理 |
-| internal/engine/selector.go | 新增 | 引擎选择器 |
-| internal/api/universal_handler_v2.go | 新增 | V2 API 处理器 |
-| pkg/driver/translator.go | 修改 | 扩展接口 |
-| internal/translator/doris/doris_translator.go | 修改 | 添加 V2 支持 |
-| internal/translator/elasticsearch/es_translator.go | 修改 | 添加 V2 支持 |
-| internal/translator/translator.go | 修改 | V2 翻译器获取 |
-| internal/config/config.go | 修改 | 添加 metadata 配置 |
-| configs/config.yaml | 修改 | 添加表映射配置 |
-| cmd/server/main.go | 修改 | 初始化组件 |
-| internal/api/router.go | 修改 | 添加 V2 路由 |
-
-## V2 API 使用示例
-
-**单表查询（自动选引擎）**：
-```json
-{
-  "from": {"table": "users"},
-  "select": [{"field": "id"}, {"field": "name"}],
-  "filters": [{"field": "age", "operator": "gt", "value": 18}],
-  "limit": 10
-}
-```
-
-**Join 查询（自动用 Doris）**：
-```json
-{
-  "from": {"table": "users", "alias": "u"},
-  "joins": [
-    {
-      "type": "inner",
-      "table": {"table": "orders", "alias": "o"},
-      "on": [{"left": "u.id", "right": "o.user_id"}]
-    }
-  ],
-  "select": [
-    {"field": "u.id", "alias": "user_id"},
-    {"field": "u.name", "alias": "user_name"},
-    {"field": "o.id", "alias": "order_id"}
-  ],
-  "filters": [{"field": "u.age", "operator": "gt", "value": 18}],
-  "limit": 10
-}
-```
+**注意事项：**
+- Join 查询只支持 Doris 引擎
+- 所有参与 Join 的表必须配置在 Doris 中
+- Elasticsearch 只支持单表查询
