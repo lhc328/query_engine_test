@@ -11,6 +11,7 @@ func SetupRouter() *gin.Engine {
 	api := r.Group("/api/v1")
 	{
 		api.POST("/query", QueryHandler)
+		api.POST("/universal-query", UniversalQueryHandler)
 		api.GET("/health", HealthHandler)
 	}
 
